@@ -1,28 +1,37 @@
 # ViaCEP — Python + SQLite
 
-Exemplo de integração de API REST com Python, consultando endereços brasileiros por CEP e persistindo dados em uma base SQLite.
+Consulta de endereços brasileiros por CEP com integração HTTP/JSON, validação de entrada e persistência SQLite.
 
 ![Python](https://img.shields.io/badge/Python-3776AB?style=flat-square&logo=python&logoColor=white) ![SQLite](https://img.shields.io/badge/SQLite-003B57?style=flat-square&logo=sqlite&logoColor=white)
 
-## Fluxo
-1. Recebe um CEP de oito caracteres no console.
-2. Consulta o serviço ViaCEP com Requests e interpreta a resposta JSON.
-3. Exibe informações de endereço e tenta gravá-las na tabela `viaCEP`.
-
-## Estrutura
-- `main.py`: consulta, apresentação de campos e persistência.
-- `sqlite.db`: banco de dados local do exemplo.
+## Funcionalidades
+- Consulta HTTPS à API ViaCEP com timeout de 10 segundos.
+- Validação de CEP, com ou sem hífen.
+- Tratamento de CEP inexistente, falhas de rede e respostas inválidas.
+- Criação automática da tabela quando necessário e persistência por SQL parametrizado.
 
 ## Execução local
+Requer Python 3; não há dependências externas.
+
 ```bash
 git clone https://github.com/eniohenrique/API-ViaCEP-Python.git
 cd API-ViaCEP-Python
-python -m pip install requests
 python main.py
 ```
 
-## Limitações conhecidas
-O exemplo original usa uma chave JSON incorreta (`autnresponse` em vez de `cep`) e pode interromper a execução para CEPs válidos. A persistência também precisa de consultas parametrizadas. Antes de usar o projeto, revise essas questões, a estrutura da tabela e adicione timeout e tratamento de falhas HTTP. Não foi executado nesta revisão.
+Informe um CEP de oito dígitos. O banco local `sqlite.db` registra cada consulta válida, preservando os registros existentes.
+
+## Testes
+```bash
+python -m unittest -v
+```
+
+A suíte cobre normalização, entrada inválida, consulta simulada, CEP inexistente, falha de rede e persistência parametrizada. Utiliza mocks HTTP e banco temporário, sem depender da rede ou do banco versionado. Os seis testes passaram localmente em Python 3.12; a consulta ao serviço real não foi testada nessa revisão.
+
+## Estrutura
+- `main.py`: integração, validação, persistência e interface de console.
+- `test_main.py`: testes automatizados.
+- `sqlite.db`: banco de exemplo original.
 
 ## English
-An educational Python CLI demonstrating REST API consumption, JSON parsing, and SQLite persistence. The original code requires the fixes documented above before reliable use.
+A lightweight Python CLI for Brazilian postal-code lookups, with HTTPS, input validation, robust error handling, parameterized SQLite queries and automated unit tests.
