@@ -1,49 +1,63 @@
-import requests
-import sqlite3
+"""Consulta ViaCEP com persistência local em SQLite."""
 import json
+import re
+import sqlite3
+from contextlib import closing
+from urllib.error import URLError
+from urllib.request import urlopen
 
-banco = sqlite3.connect('sqlite.db')
-cursor = banco.cursor()
-"""
-cursor.execute('''  CREATE TABLE teste_aptidao (
-                        id_via_cep INTEGER PRIMARY KEY AUTOINCREMENT,
-                        reference varchar(200) NOT NULL,
-                        id varchar(200) NOT NULL,
-                        section varchar(200),
-                        weight varchar(200) NOT NULL,
-                        links varchar(200) NOT NULL,
-                        database varchar(20) NOT NULL
-                        
-                    );''')
-"""
-print("########################")
-print("##### Consulta CEP #####")
-print("########################")
+CAMPOS = ('cep', 'logradouro', 'complemento', 'bairro', 'localidade', 'uf', 'ibge', 'gia', 'ddd', 'siafi')
 
 
-cep_input = input("Digite o CEP para a consulta: ")
+def normalizar_cep(valor):
+    """Aceita CEP com ou sem hífen e valida o formato."""
+    cep = valor.strip().replace('-', '')
+    if not re.fullmatch(r'[0-9]{8}', cep):
+        raise ValueError('Informe um CEP com oito dígitos.')
+    return cep
 
-if len(cep_input) != 8:
-    print("Quantidade de digitos inválida!")
-    exit()
 
-request = requests.get("https://viacep.com.br/ws/{}/json/".format(cep_input))
+def consultar_cep(valor, abrir=urlopen):
+    cep = normalizar_cep(valor)
+    try:
+        with abrir(f'https://viacep.com.br/ws/{cep}/json/', timeout=10) as resposta:
+            dados = json.load(resposta)
+    except (URLError, TimeoutError, ValueError, OSError) as erro:
+        raise RuntimeError('Não foi possível consultar o ViaCEP.') from erro
+    if not isinstance(dados, dict):
+        raise RuntimeError('Resposta inesperada do ViaCEP.')
+    if dados.get('erro') in (True, 'true'):
+        raise ValueError('CEP não encontrado.')
+    if not dados.get('cep'):
+        raise RuntimeError('Resposta do ViaCEP sem CEP.')
+    return {campo: str(dados.get(campo) or '') for campo in CAMPOS}
 
-address_data = request.json()
-if "erro" not in address_data:
-    print("CEP: {}".format(address_data["autnresponse"]))
-    print("LOGRADOURO: {}".format(address_data["logradouro"]))
-    print("COMPLEMENTO: {}".format(address_data["complemento"]))
-    print("BAIRRO: {}".format(address_data["bairro"]))
-    print("LOCALIDADE: {}".format(address_data["localidade"]))
-    print("UF: {}".format(address_data["uf"]))
-    print("IBGE: {}".format(address_data["ibge"]))
-    print("GIA: {}".format(address_data["gia"]))
-    print("DDD: {}".format(address_data["ddd"]))
-    print("SIAFI: {}".format(address_data["siafi"]))
-    cursor.execute(f'''INSERT INTO viaCEP(cep , logradouro , complemento , bairro , localidade , uf , ibge , gia , ddd , siafi) 
-                            VALUES ('{address_data["cep"]}' , '{address_data["logradouro"]}' , '{address_data["complemento"]}' , '{address_data["bairro"]}' , '{address_data["localidade"]}' , '{address_data["uf"]}' , '{address_data["ibge"]}' , '{address_data["gia"]}' , '{address_data["ddd"]}' , '{address_data["siafi"]}' )''')
-    banco.commit()
 
-else:
-    print("{}CEP inválido!".format(cep_input))
+def salvar_endereco(dados, caminho='sqlite.db'):
+    # Mantém a tabela original e não remove registros anteriores.
+    with closing(sqlite3.connect(caminho)) as banco, banco:
+        banco.execute('''CREATE TABLE IF NOT EXISTS viaCEP (
+            id_via_cep INTEGER PRIMARY KEY AUTOINCREMENT,
+            cep TEXT NOT NULL, logradouro TEXT, complemento TEXT, bairro TEXT,
+            localidade TEXT, uf TEXT, ibge TEXT, gia TEXT, ddd TEXT, siafi TEXT
+        )''')
+        banco.execute('''INSERT INTO viaCEP
+            (cep, logradouro, complemento, bairro, localidade, uf, ibge, gia, ddd, siafi)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)''', tuple(dados.get(c, '') for c in CAMPOS))
+
+
+def main():
+    try:
+        dados = consultar_cep(input('Digite o CEP para a consulta: '))
+        for campo in CAMPOS:
+            print(f'{campo.upper()}: {dados[campo]}')
+        salvar_endereco(dados)
+        print('Endereço registrado no SQLite.')
+        return 0
+    except (ValueError, RuntimeError, sqlite3.Error) as erro:
+        print(f'Erro: {erro}')
+        return 1
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())
